@@ -9,7 +9,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional; // <-- CRUCIAL
 
 import java.time.Instant;
-import java.util.UUID;
+
+import com.portafolio.apibalanceo.domain.mapper.EquationMapper; // <-- El nuevo Mapper
+import com.portafolio.apibalanceo.domain.entity.BalancedEquation;
 
 @Service
 public class BalanceServiceImpl implements BalanceService {
@@ -20,9 +22,11 @@ public class BalanceServiceImpl implements BalanceService {
     private final BalancedEquationRepository equationRepository;
     // Asumimos que ElementRepository también está inyectado
 
+    private final EquationMapper equationMapper;
     // Constructor para inyección de dependencias
-    public BalanceServiceImpl(BalancedEquationRepository equationRepository) {
+    public BalanceServiceImpl(BalancedEquationRepository equationRepository, EquationMapper equationMapper) {
         this.equationRepository = equationRepository;
+        this.equationMapper = equationMapper;
     }
 
     @Override
@@ -49,13 +53,9 @@ public class BalanceServiceImpl implements BalanceService {
         // NOTA: La inserción se hace AHORA, pero se CONFIRMA solo al terminar el método.
 
         // --- 4. Construir DTO de Respuesta ---
-        return new BalanceResponse(
-                auditEntry.getId(), // Usamos el ID generado
-                request.equation(),
-                balancedResult,
-                Instant.now(),
-                "SUCCESS"
-        );
+        // Mapeo a DTO (Mitigación de Filtración de Datos)
+        // La entidad (auditEntry) se convierte en el objeto BalanceResponse.
+        return equationMapper.toResponse(auditEntry);
     }
 
     /**
