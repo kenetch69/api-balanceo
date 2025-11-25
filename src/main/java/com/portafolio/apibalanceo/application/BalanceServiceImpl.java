@@ -2,60 +2,102 @@ package com.portafolio.apibalanceo.application;
 
 import com.portafolio.apibalanceo.domain.dto.BalanceRequest;
 import com.portafolio.apibalanceo.domain.dto.BalanceResponse;
-import com.portafolio.apibalanceo.domain.entity.BalancedEquation; // Importamos la Entidad
-import com.portafolio.apibalanceo.infrastructure.repository.BalancedEquationRepository; // Nuevo Repositorio
+import com.portafolio.apibalanceo.domain.entity.BalancedEquation;
+import com.portafolio.apibalanceo.domain.model.ChemicalFormula;
+import com.portafolio.apibalanceo.domain.model.ChemicalTerm;
+import com.portafolio.apibalanceo.domain.mapper.EquationMapper;
+import com.portafolio.apibalanceo.infrastructure.repository.BalancedEquationRepository;
+import com.portafolio.apibalanceo.infrastructure.repository.ElementRepository; // Importación Necesaria
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional; // <-- CRUCIAL
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
-
-import com.portafolio.apibalanceo.domain.mapper.EquationMapper; // <-- El nuevo Mapper
-import com.portafolio.apibalanceo.domain.entity.BalancedEquation;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 @Service
 public class BalanceServiceImpl implements BalanceService {
 
-    // Nombre del Circuit Breaker definido en application.properties
     private static final String STOICH_ENGINE_CB = "stoichEngine";
 
     private final BalancedEquationRepository equationRepository;
-    // Asumimos que ElementRepository también está inyectado
-
+    private final ElementRepository elementRepository; // Repositorio de Elementos
     private final EquationMapper equationMapper;
-    // Constructor para inyección de dependencias
-    public BalanceServiceImpl(BalancedEquationRepository equationRepository, EquationMapper equationMapper) {
+    private final EquationParserService parserService;
+
+    // Inyección de todas las dependencias
+    public BalanceServiceImpl(BalancedEquationRepository equationRepository,
+                              ElementRepository elementRepository,
+                              EquationMapper equationMapper,
+                              EquationParserService parserService) {
         this.equationRepository = equationRepository;
+        this.elementRepository = elementRepository;
         this.equationMapper = equationMapper;
+        this.parserService = parserService;
     }
 
     @Override
-    // [1] Habilita el control transaccional
-    @Transactional
-    // [2] Mantiene el Circuit Breaker para Resiliencia
-    @CircuitBreaker(name = STOICH_ENGINE_CB, fallbackMethod = "balanceFallback")
+    @Transactional // 1. CRUCIAL: Asegura la integridad del dato (COMMIT/ROLLBACK)
+    @CircuitBreaker(name = STOICH_ENGINE_CB, fallbackMethod = "balanceFallback") // 2. Resiliencia Externa
     public BalanceResponse balance(BalanceRequest request) {
 
-        // --- 1. Lógica de Negocio y Llamada al Motor (Simulación) ---
-        // Aquí iría la lógica de validación de elementos con ElementRepository
+        // --- 1. PARSEO Y OBTENCIÓN DE SÍMBOLOS ---
+        // parsedEquation: [[Reactivos], [Productos]]
+        List<List<ChemicalFormula>> parsedEquation = parserService.parse(request.equation());
 
-        // Simulamos un resultado exitoso del motor de cálculo
+        // Obtener la lista única de todos los símbolos de elementos presentes en la ecuación
+        Set<String> uniqueSymbols = extractUniqueSymbols(parsedEquation);
+
+        // --- 2. VALIDACIÓN DE LA BASE DE DATOS (ElementRepository) ---
+        // Uso del Repositorio para buscar cada símbolo
+        for (String symbol : uniqueSymbols) {
+            // Usamos findBySimbolo() (el rápido) porque SÓLO necesitamos verificar existencia
+            if (elementRepository.findBySimbolo(symbol).isEmpty()) {
+                // Si encontramos un símbolo inválido, lanzamos una excepción
+                throw new IllegalArgumentException("Símbolo químico no válido o desconocido: " + symbol);
+            }
+        }
+
+        // --- 3. LLAMADA AL MOTOR ESTEQUIOMÉTRICO (Simulación de Lógica Externa) ---
+        // Aquí iría el código real para comunicarse con el microservicio Stoichiometry-Engine.
+
+        // Simulación: Asumimos que la llamada al motor fue exitosa
         String balancedResult = "Simulación Exitosa: 2" + request.equation().replace("->", " -> ") + " (balanceado)";
 
-        // --- 2. Creación del objeto de Auditoría ---
+        // --- 4. AUDITORÍA Y PERSISTENCIA (BalancedEquationRepository) ---
         BalancedEquation auditEntry = BalancedEquation.builder()
                 .unbalancedEquation(request.equation())
                 .balancedEquation(balancedResult)
                 .build();
 
-        // --- 3. PERSISTENCIA: Se guarda el registro ---
+        // 5. El .save() se hace aquí, pero el COMMIT sucede al final del método (gracias a @Transactional)
         equationRepository.save(auditEntry);
-        // NOTA: La inserción se hace AHORA, pero se CONFIRMA solo al terminar el método.
 
-        // --- 4. Construir DTO de Respuesta ---
-        // Mapeo a DTO (Mitigación de Filtración de Datos)
-        // La entidad (auditEntry) se convierte en el objeto BalanceResponse.
+        // --- 6. DTO MAPPING Y RESPUESTA (EquationMapper) ---
+        // 6. Mitigación de Filtración de Datos: Convertir la Entidad a DTO de respuesta.
         return equationMapper.toResponse(auditEntry);
+    }
+
+    /**
+     * Extrae todos los símbolos únicos de la estructura de la ecuación parseada.
+     */
+    private Set<String> extractUniqueSymbols(List<List<ChemicalFormula>> parsedEquation) {
+        Set<String> symbols = new HashSet<>();
+
+        // Iterar sobre Reactivos y Productos
+        for (List<ChemicalFormula> side : parsedEquation) {
+            // Iterar sobre cada fórmula (ej: Fe2O3)
+            for (ChemicalFormula formula : side) {
+                // Iterar sobre cada término (ej: Fe, O)
+                for (ChemicalTerm term : formula.terms()) {
+                    symbols.add(term.elementSymbol());
+                }
+            }
+        }
+        return symbols;
     }
 
     /**
