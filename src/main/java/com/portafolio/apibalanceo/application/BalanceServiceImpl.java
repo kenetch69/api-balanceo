@@ -2,9 +2,12 @@ package com.portafolio.apibalanceo.application;
 
 import com.portafolio.apibalanceo.domain.dto.BalanceRequest;
 import com.portafolio.apibalanceo.domain.dto.BalanceResponse;
+import com.portafolio.apibalanceo.domain.entity.BalancedEquation; // Importamos la Entidad
+import com.portafolio.apibalanceo.infrastructure.repository.BalancedEquationRepository; // Nuevo Repositorio
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
-
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional; // <-- CRUCIAL
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -14,24 +17,42 @@ public class BalanceServiceImpl implements BalanceService {
     // Nombre del Circuit Breaker definido en application.properties
     private static final String STOICH_ENGINE_CB = "stoichEngine";
 
+    private final BalancedEquationRepository equationRepository;
+    // Asumimos que ElementRepository también está inyectado
+
+    // Constructor para inyección de dependencias
+    public BalanceServiceImpl(BalancedEquationRepository equationRepository) {
+        this.equationRepository = equationRepository;
+    }
+
     @Override
-    // [1] Aplica el Circuit Breaker y define el método de fallback si falla.
+    // [1] Habilita el control transaccional
+    @Transactional
+    // [2] Mantiene el Circuit Breaker para Resiliencia
     @CircuitBreaker(name = STOICH_ENGINE_CB, fallbackMethod = "balanceFallback")
     public BalanceResponse balance(BalanceRequest request) {
 
-        // --- SIMULACIÓN DEL ERROR PARA PRUEBAS ---
-        // Descomenta la siguiente línea para forzar un fallo y probar el Circuit Breaker
-        // if (Math.random() > 0.5) throw new RuntimeException("Fallo de conexión al Motor de Cálculo");
+        // --- 1. Lógica de Negocio y Llamada al Motor (Simulación) ---
+        // Aquí iría la lógica de validación de elementos con ElementRepository
 
-        // ** INTEGRACIÓN PENDIENTE: Llamada al Stoichiometry-Engine **
+        // Simulamos un resultado exitoso del motor de cálculo
+        String balancedResult = "Simulación Exitosa: 2" + request.equation().replace("->", " -> ") + " (balanceado)";
 
-        // Lógica de éxito simulada
-        String balanced = "Simulación Exitosa: 2" + request.equation().replace("->", " -> ") + " (balanceado)";
+        // --- 2. Creación del objeto de Auditoría ---
+        BalancedEquation auditEntry = BalancedEquation.builder()
+                .unbalancedEquation(request.equation())
+                .balancedEquation(balancedResult)
+                .build();
 
+        // --- 3. PERSISTENCIA: Se guarda el registro ---
+        equationRepository.save(auditEntry);
+        // NOTA: La inserción se hace AHORA, pero se CONFIRMA solo al terminar el método.
+
+        // --- 4. Construir DTO de Respuesta ---
         return new BalanceResponse(
-                UUID.randomUUID(),
+                auditEntry.getId(), // Usamos el ID generado
                 request.equation(),
-                balanced,
+                balancedResult,
                 Instant.now(),
                 "SUCCESS"
         );
