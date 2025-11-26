@@ -10,6 +10,7 @@ import com.portafolio.apibalanceo.infrastructure.client.StoichiometryEngineFeign
 import com.portafolio.apibalanceo.infrastructure.repository.BalancedEquationRepository;
 import com.portafolio.apibalanceo.infrastructure.repository.ElementRepository; // Importación Necesaria
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -82,7 +83,6 @@ public class BalanceServiceImpl implements BalanceService {
         // 6. Mitigación de Filtración de Datos: Convertir la Entidad a DTO de respuesta.
         return equationMapper.toResponse(auditEntry);
     }
-
     /**
      * Extrae todos los símbolos únicos de la estructura de la ecuación parseada.
      */

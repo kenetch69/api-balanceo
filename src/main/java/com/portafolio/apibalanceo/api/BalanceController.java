@@ -29,6 +29,7 @@ public class BalanceController {
     @PostMapping("/balance")
     public ResponseEntity<BalanceResponse> balanceEquation(@Valid @RequestBody BalanceRequest request) {
 
+
         // [2] LLAMADA A LA LÓGICA DE NEGOCIO: La Capa de Aplicación ejecuta el pipeline.
         BalanceResponse response = balanceService.balance(request);
 
