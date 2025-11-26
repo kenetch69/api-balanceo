@@ -3,16 +3,16 @@ package com.portafolio.apibalanceo.domain.dto;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 
-// Usamos Record por inmutabilidad (Buena Práctica y SRP)
+// DTO de entrada para la solicitud de balanceo
 public record BalanceRequest(
-        // Validamos que la cadena no esté vacía.
-        @NotBlank(message = "La ecuación no puede estar vacía.")
+        @NotBlank(message = "La ecuación no puede estar vacía")
 
-        // Evitamos inyecciones SQL o XSS limitando los caracteres a química básica
-        // (letras, números, '+', '-', '->', '(', ')').
-        @Pattern(regexp = "^[a-zA-Z0-9+\\->()\\s]+$",
-                message = "La ecuación contiene caracteres no permitidos.")
+        // 1. Mitigación de Inyección: Solo permite caracteres alfanuméricos, +, -, >, (, ) y espacios.
+        @Pattern(regexp = "^[a-zA-Z0-9+\\->()\\s]*$",
+                message = "La ecuación contiene caracteres no permitidos. Solo se permiten letras, números, +, -, ->, (, ) y espacios.")
+
+        // 2. Validación de Formato: Asegura la estructura R -> P (Debe haber al menos un carácter antes y después de ->)
+        @Pattern(regexp = "^.+->.+$",
+                message = "El formato de la ecuación es inválido. Use 'Reactivos -> Productos'.")
         String equation
-) {
-    // Implementación mínima. La lógica de parsing compleja va en el Application Layer.
-}
+) {}

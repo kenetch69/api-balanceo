@@ -6,6 +6,7 @@ import com.portafolio.apibalanceo.domain.entity.BalancedEquation;
 import com.portafolio.apibalanceo.domain.model.ChemicalFormula;
 import com.portafolio.apibalanceo.domain.model.ChemicalTerm;
 import com.portafolio.apibalanceo.domain.mapper.EquationMapper;
+import com.portafolio.apibalanceo.infrastructure.client.StoichiometryEngineFeignClient;
 import com.portafolio.apibalanceo.infrastructure.repository.BalancedEquationRepository;
 import com.portafolio.apibalanceo.infrastructure.repository.ElementRepository; // Importación Necesaria
 import io.github.resilience4j.circuitbreaker.annotation.CircuitBreaker;
@@ -27,16 +28,19 @@ public class BalanceServiceImpl implements BalanceService {
     private final ElementRepository elementRepository; // Repositorio de Elementos
     private final EquationMapper equationMapper;
     private final EquationParserService parserService;
+    private final StoichiometryEngineFeignClient engineClient;
 
     // Inyección de todas las dependencias
     public BalanceServiceImpl(BalancedEquationRepository equationRepository,
                               ElementRepository elementRepository,
                               EquationMapper equationMapper,
-                              EquationParserService parserService) {
+                              EquationParserService parserService,
+                              StoichiometryEngineFeignClient engineClient) {
         this.equationRepository = equationRepository;
         this.elementRepository = elementRepository;
         this.equationMapper = equationMapper;
         this.parserService = parserService;
+        this.engineClient = engineClient;
     }
 
     @Override
@@ -62,10 +66,8 @@ public class BalanceServiceImpl implements BalanceService {
         }
 
         // --- 3. LLAMADA AL MOTOR ESTEQUIOMÉTRICO (Simulación de Lógica Externa) ---
-        // Aquí iría el código real para comunicarse con el microservicio Stoichiometry-Engine.
-
-        // Simulación: Asumimos que la llamada al motor fue exitosa
-        String balancedResult = "Simulación Exitosa: 2" + request.equation().replace("->", " -> ") + " (balanceado)";
+        // Llama al microservicio externo a través de la interfaz Feign
+        String balancedResult = engineClient.calculateBalance(parsedEquation); // <-- Uso más limpio
 
         // --- 4. AUDITORÍA Y PERSISTENCIA (BalancedEquationRepository) ---
         BalancedEquation auditEntry = BalancedEquation.builder()
