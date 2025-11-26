@@ -40,6 +40,9 @@ public class AuthServiceImpl implements AuthService {
     private static final Logger log = LoggerFactory.getLogger(AuthServiceImpl.class);
     private static final Pattern VALID_USERNAME = Pattern.compile("^[a-zA-Z0-9._-]{3,20}$");
 
+    private Integer failedLoginAttempts = 0;
+    private Instant lockedUntil;
+
     private String sanitizeUsername(String username) {
         if (username == null) return null;
 

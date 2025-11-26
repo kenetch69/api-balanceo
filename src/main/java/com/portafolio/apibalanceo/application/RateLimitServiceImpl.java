@@ -31,10 +31,35 @@ public class RateLimitServiceImpl implements RateLimitService {
         buckets.remove(key);
     }
 
+    // Configuraciones específicas por tipo de endpoint
     private Bucket createBucket(String key) {
-        Bandwidth limit = Bandwidth.classic(100, Refill.intervally(100, Duration.ofHours(1)));
+        if (key.startsWith("login:")) {
+            // 5 intentos cada 15 minutos para login
+            return Bucket.builder()
+                    .addLimit(Bandwidth.classic(5, Refill.intervally(5, Duration.ofMinutes(15))))
+                    .build();
+        }
+
+        if (key.startsWith("register:")) {
+            // 3 registros cada hora por IP
+            return Bucket.builder()
+                    .addLimit(Bandwidth.classic(3, Refill.intervally(3, Duration.ofHours(1))))
+                    .build();
+        }
+
+        if (key.startsWith("balance:")) {
+            // 100 requests por hora para balance
+            return Bucket.builder()
+                    .addLimit(Bandwidth.classic(100, Refill.intervally(100, Duration.ofHours(1))))
+                    .build();
+        }
+
+        // Default: muy restrictivo
         return Bucket.builder()
-                .addLimit(limit)
+                .addLimit(Bandwidth.classic(10, Refill.intervally(10, Duration.ofMinutes(10))))
                 .build();
     }
+
+
+
 }
