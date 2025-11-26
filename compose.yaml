@@ -1,9 +1,11 @@
+version: '3.8'
 services:
-  postgres:
-    image: 'postgres:latest'
-    environment:
-      - 'POSTGRES_DB=balanceodb'
-      - 'POSTGRES_USER=admin'
-      - 'POSTGRES_PASSWORD=postgres6913'
+  api-balanceo:
+    build: .
     ports:
-      - '5432:5432'
+      - "8080:8080"
+    environment:
+      DB_USERNAME: ${DB_USERNAME:-admin}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres6913}
+    extra_hosts:
+      - "postgres:host-gateway"
