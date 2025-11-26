@@ -22,6 +22,10 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import java.util.regex.Pattern;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 @Service
 @RequiredArgsConstructor
@@ -33,10 +37,45 @@ public class AuthServiceImpl implements AuthService {
     private final JwtTokenRepository jwtTokenRepository;
     private final JwtEncoder jwtEncoder;
     private final PasswordEncoder passwordEncoder;
+    private static final Logger log = LoggerFactory.getLogger(AuthServiceImpl.class);
+    private static final Pattern VALID_USERNAME = Pattern.compile("^[a-zA-Z0-9._-]{3,20}$");
+
+    private String sanitizeUsername(String username) {
+        if (username == null) return null;
+
+        // 1. Trim espacios
+        String sanitized = username.trim().toLowerCase();
+
+        // 2. Validar longitud
+        if (sanitized.length() < 3 || sanitized.length() > 20) {
+            throw new RuntimeException("Invalid credentials");
+        }
+
+        // 3. Validar caracteres especiales
+        if (!VALID_USERNAME.matcher(sanitized).matches()) {
+            log.warn("Invalid characters in username attempt: {}", username);
+            throw new RuntimeException("Invalid credentials");
+        }
+
+        // 4. Prevenir inyección SQL (aunque uses JPA)
+        if (sanitized.contains("'") || sanitized.contains("\"") ||
+                sanitized.contains(";") || sanitized.contains("--") ||
+                sanitized.toLowerCase().contains("union") ||
+                sanitized.toLowerCase().contains("select")) {
+            log.warn("Potential SQL injection attempt: {}", username);
+            throw new RuntimeException("Invalid credentials");
+        }
+
+        return sanitized;
+    }
+
 
     @Override
     public LoginResponse login(LoginRequest request) {
-        User user = userRepository.findByUsernameWithRoles(request.username())
+
+        String sanitizedUsername = sanitizeUsername(request.username());
+
+        User user = userRepository.findByUsernameWithRoles(sanitizedUsername)
                 .orElseThrow(() -> new RuntimeException("Invalid credentials"));
 
         if (!passwordEncoder.matches(request.password(), user.getPasswordHash())) {
@@ -52,7 +91,9 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     public LoginResponse register(RegisterRequest request) {
-        if (userRepository.existsByUsername(request.username())) {
+        String sanitizedUsername = sanitizeUsername(request.username());
+
+        if (userRepository.existsByUsername(sanitizedUsername)) {
             throw new RuntimeException("Username already exists");
         }
 
